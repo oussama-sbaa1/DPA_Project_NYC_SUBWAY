@@ -154,7 +154,51 @@ Data sources and licences
 
 
 
+## Part 2 (Velocity, streaming): how to run it
 
+The MTA live subway alerts are read by our producer and sent to Kafka (topic `subway-alerts`).
+Spark Structured Streaming cleans them (`06_stream_clean.ipynb`, writes topic `subway-alerts-clean`)
+and joins them with our Part 1 table of usual ridership (`07_stream_analysis.ipynb`).
+
+**Requirements:** same as Part 1 (Docker Desktop). Internet is only needed for the first build and for the live mode;
+the replay mode works offline.
+
+### 1. Start Kafka and Jupyter
+```
+docker compose up -d --build
+docker compose ps
+```
+`kafka` must be **healthy**. `kafka-init` creates the topics `subway-alerts` and `subway-alerts-clean`, then stops.
+Jupyter: **http://localhost:8889**, folder `source_code`.
+
+### 2. Start the streaming jobs
+Open `06_stream_clean.ipynb`, then `07_stream_analysis.ipynb`, and **Run All Cells** in each: they keep running and wait for alerts.
+
+### 3. Run the producer: `05_producer_alerts.ipynb`
+Choose `MODE` in cell 1, then **Run All Cells**:
+
+| MODE | What it does | Internet |
+|---|---|---|
+| `"replay"` (default) | sends the recorded sample `stream_sample/alerts_sample.jsonl.gz` again, `SPEED` times faster (60 = one hour of data per minute) | no |
+| `"live"` | reads the MTA feed every 60 seconds and sends it, `LIVE_POLLS` times | yes |
+| `"record"` | like live, and saves each raw feed in `stream_sample/alerts_sample_new.jsonl.gz` | yes |
+
+Late alerts on purpose (watermark experiment): set `LATE_PROB = 0.1` in cell 1.
+
+### 4. Stop
+```
+docker compose down
+```
+
+### The recorded sample
+`stream_sample/alerts_sample.jsonl.gz`: 75 polls of the MTA feed on Thursday 26 Nov 2026, 20:29 to 21:40 UTC
+(15:29 to 16:40 New York time, US Thanksgiving), 71 minutes of event time, 11 different feed snapshots, 16,078 messages.
+Source: MTA subway alerts feed (GTFS-realtime as JSON), free, no API key, MTA developer terms of use.
+
+### Part 1 tables used by Part 2
+`part1_tables/station_profile` (usual riders per station complex, day of the week and hour) and
+`part1_tables/stations` (GTFS stop ID → station complex ID): small copies of Part 1 results,
+so Part 2 runs without re-running Part 1.
 
 
 
