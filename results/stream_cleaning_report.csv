@@ -1,0 +1,9 @@
+step,rows_before,rows_after
+M1 set aside malformed messages (no alert_id or no event_time),16082,16079
+T1 stop ids in the Part 1 format (0 lists changed),16079,16079
+A1-A3 set aside impossible event times,16079,16078
+D1 drop repeats: same alert in the same MTA snapshot (watermark 1 h),16078,2358
+L1 set aside alerts with no station (lines only),2358,2145
+"explode: one row per (alert, snapshot, stop)",2145,18788
+L2 drop stops not found in the Part 1 stations table,18788,18788
+"L3 one row per (alert, snapshot, station complex)",18788,18766
