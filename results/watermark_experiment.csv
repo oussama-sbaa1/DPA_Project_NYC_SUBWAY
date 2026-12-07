@@ -1,0 +1,3 @@
+watermark,micro_batches,rows_dropped_by_watermark,late_rows_kept_in_closed_windows,rows_in_closed_windows,max_open_windows_in_memory
+30 minutes,64,0,10594,24221,1743
+5 minutes,64,6527,4230,19563,925
