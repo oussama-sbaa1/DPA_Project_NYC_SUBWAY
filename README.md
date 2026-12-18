@@ -233,6 +233,66 @@ and 16,078 messages.
 They are small copies of Part 1 results, so Part 2 runs without running Part 1 again.
 
 
+## Part 3 (Variety, graphs): how to run it
+
+In this part we turn the subway into a graph. Each stop is a vertex, and two stops are linked by an edge when a train goes directly from one to the other.
+We already had the stops in Part 1, but not the links between them, so we take the links from the MTA timetable.
+
+Part 1 and Part 2 do not need to be run again, because the Part 1 tables we use here are already in `part1_tables/`.
+
+### 1. Start Docker
+
+```bash
+docker compose up -d --build
+```
+
+Our `Dockerfile` installs GraphFrames 0.8.4 for Spark 3.5 in the image, so there is nothing to install by hand.
+Keep `--build` even if you already ran Part 1 or Part 2, because the older image does not contain GraphFrames.
+Jupyter opens at http://localhost:8889. Kafka starts too, but it is not used in this part.
+
+### 2. Run the notebooks
+
+Open the `source_code` folder in Jupyter:
+
+| # | Notebook | What it does | Time | What you should see |
+|---|---|---|---|---|
+| 1 | `08_build_graph.ipynb` | Builds the graph from our stations table and the MTA timetable, saves it in `part3_tables/` and draws it in `results/figures/subway_graph.png`. | about 1 min | 496 stops, 2,074 train edges and 613 transfer edges, and a figure that looks like the subway map |
+
+Use **Kernel > Restart Kernel and Run All Cells**. Once the Docker image is built, the notebook runs without internet.
+
+### 3. Stop
+
+```bash
+docker compose down
+```
+
+### The graph before cleaning
+
+`08_build_graph.ipynb` saves two Parquet tables:
+
+| Table | One row is | Columns |
+|---|---|---|
+| `part3_tables/raw_vertices` | one stop | `id` (GTFS stop ID), `complex_id`, `name`, `borough`, `daytime_routes`, `latitude`, `longitude` |
+| `part3_tables/raw_edges` | one link from a stop to another | `src`, `dst`, `relationship`, `route`, `trips` |
+
+The column `relationship` says if the edge is a `train` or a `transfer`, which means that passengers walk from one stop to the other.
+For a train edge, `route` is the subway line and `trips` is the number of trains on a weekday. For a transfer, both are empty.
+
+We made three choices when we built the graph:
+
+* We only use the weekday timetable, because it has the most trains and because some lines (B, W and Z) do not run on weekends.
+* We keep one edge per line, so that two stops linked by three lines count as better connected than two stops linked by one line.
+* The graph is directed, because a few links only exist in one direction.
+
+### The MTA timetable
+
+`timetable/gtfs_subway.zip` is the MTA version of 28 October 2026, valid from 1 November 2026 to 15 May 2027.
+The MTA updates this file from time to time, which would change our counts, so we keep the version we used in the repository.
+If you want to try the newest version, delete the file and run `08_build_graph.ipynb` again, and the notebook will download it.
+
+This timetable is more recent than our ridership data (July 2024 to June 2025), so some routes may have changed in between.
+
+
 ## What is in the repository
 
 - `source_code/`: the notebooks.
@@ -245,13 +305,16 @@ They are small copies of Part 1 results, so Part 2 runs without running Part 1 a
   - `05_producer_alerts.ipynb`: Part 2, Kafka producer of the MTA subway alerts (replay, live or record).
   - `06_stream_clean.ipynb`: Part 2, cleaning of the alerts with Structured Streaming.
   - `07_stream_analysis.ipynb`: Part 2, live alerts joined with the usual ridership, windows and watermark experiment.
-- `Dockerfile` and `compose.yaml`: our Jupyter image with Spark and the Kafka connector, and the Kafka services for Part 2.
+  - `08_build_graph.ipynb`: Part 3, builds the graph of the subway from the stations and the MTA timetable.
+- `Dockerfile` and `compose.yaml`: our Jupyter image with Spark, the Kafka connector and GraphFrames, and the Kafka services for Part 2.
 - `stream_sample/`: Part 2, the recorded sample of the MTA alerts feed (75 polls), used by the replay mode.
-- `part1_tables/`: Part 2, small copies of the Part 1 tables `station_profile` and `stations`.
+- `part1_tables/`: small copies of the Part 1 tables `station_profile` and `stations`, used by Part 2 and Part 3.
+- `timetable/`: Part 3, the MTA subway timetable that gives the edges of the graph.
+- `part3_tables/`: Part 3, the vertices and the edges of the graph.
 - `documentation/`: our one-page project proposal (`NYC_Subway_Proposal_OnePage.pdf`) and `problems_log.md`,
   the data problems we found while exploring the data, with our idea for each fix.
-- `results/`: the result tables, and `figures/` with five figures (four from Part 1 and `live_alert_stations.png` from Part 2).
-- `report/`: the Part 1 and Part 2 reports (PowerPoint and PDF), and `weather_analysis/` with our notes on the weather results.
+- `results/`: the result tables, and `figures/` with six figures (four from Part 1, `live_alert_stations.png` from Part 2 and `subway_graph.png` from Part 3).
+- `report/`: the report of each part, and `weather_analysis/` with our notes on the weather results.
   `02_clean.ipynb` also writes the folder `Cleaning_Report/` here.
 - `TP's References/`: the course lab notebooks on Kafka and Spark Structured Streaming that we used as a reference for Part 2.
 - `data/`: created when the notebooks run (`raw`, `bronze`, `silver`, `gold`, and `stream` for Part 2).
@@ -266,3 +329,4 @@ They are small copies of Part 1 results, so Part 2 runs without running Part 1 a
 | MTA Subway Stations | data.ny.gov/d/39hk-dx4f | OPEN-NY Terms of Use |
 | NOAA Local Climatological Data v2, Central Park (USW00094728) | ncei.noaa.gov | U.S. public domain, cite NOAA |
 | MTA subway alerts feed (GTFS-realtime as JSON, free, no API key) | api-endpoint.mta.info | MTA developer terms of use |
+| MTA subway timetable (GTFS, free, no API key) | rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip | MTA developer terms of use |
