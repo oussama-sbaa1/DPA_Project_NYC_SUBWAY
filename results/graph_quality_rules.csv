@@ -1,0 +1,3 @@
+rule,violations_before,violations_after
+DQ1 a train edge uses a line that stops at both stations,440,296
+DQ2 a train link exists in both directions,18,12

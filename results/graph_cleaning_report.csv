@@ -1,0 +1,6 @@
+step,vertices_before,vertices_after,edges_before,edges_after
+S1 remove the self loops (transfer inside the same stop),496,496,2687,2224
+S2 remove the train edges with less than 10 trains a day,496,496,2224,1979
+S3 merge the stops of the same station complex,496,445,1979,1833
+"DQ1 same line names as Part 1 (6X->6, 7X->7, SI->SIR, shuttles->S)",445,445,1833,1754
+S4 keep only the subway network (remove the Staten Island Railway),445,424,1754,1713
