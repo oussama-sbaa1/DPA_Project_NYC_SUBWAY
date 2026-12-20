@@ -1,0 +1,12 @@
+test,same_stations_in_top20,spearman_with_main,first_station
+"main: one edge per pair, reset 0.15, 20 rounds",20,1.0,Times Sq-42 St
+reset probability 0.05,19,0.982,Times Sq-42 St
+reset probability 0.3,19,0.987,Times Sq-42 St
+reset probability 0.5,18,0.966,Times Sq-42 St
+10 rounds,20,0.999,Times Sq-42 St
+50 rounds,20,1.0,Times Sq-42 St
+one edge per line,16,0.821,Times Sq-42 St
+train edges only,19,0.998,Times Sq-42 St
+links with 100 trains a day or more,17,0.826,Times Sq-42 St
+degree instead of PageRank,17,0.743,Times Sq-42 St
+closeness instead of PageRank,8,-0.106,14 St-Union Sq
