@@ -238,7 +238,24 @@ They are small copies of Part 1 results, so Part 2 runs without running Part 1 a
 In this part we turn the subway into a graph. Each stop is a vertex, and two stops are linked by an edge when a train goes directly from one to the other.
 We already had the stops in Part 1, but not the links between them, so we take the links from the MTA timetable.
 
-Part 1 and Part 2 do not need to be run again, because the Part 1 tables we use here are already in `part1_tables/`.
+Part 1 and Part 2 do not need to be run again, because the results we use here are already in the repository:
+
+| Input | Where it comes from | Used by |
+|---|---|---|
+| `part1_tables/stations` | Part 1, the 496 stops with their lines and coordinates | 08 |
+| `part1_tables/station_profile` | Part 1, the names of the stations and their usual ridership | 08 and 09 |
+| `results/station_ranking` | Part 1, the usual riders per day of each station | 10 |
+| `results/live_alert_stations.csv` | Part 2, the stations with a live alert | 10 |
+| `timetable/gtfs_subway.zip` | the MTA, the timetable of the subway | 08 |
+
+If you ran Part 1 again and want to start from your own tables, copy them into `part1_tables/` first.
+Notebook 03 already updates `results/station_ranking`.
+
+```bash
+rm -rf part1_tables/stations part1_tables/station_profile
+cp -r data/bronze/stations data/gold/station_profile part1_tables/
+```
+In Windows PowerShell, replace the first line with `Remove-Item -Recurse -Force part1_tables/stations, part1_tables/station_profile`.
 
 ### 1. Start Docker
 
@@ -247,18 +264,23 @@ docker compose up -d --build
 ```
 
 Our `Dockerfile` installs GraphFrames 0.8.4 for Spark 3.5 in the image, so there is nothing to install by hand.
+Outside Docker, you need Java 17 and PySpark 3.5. The notebooks then ask Spark to download the package `graphframes:graphframes:0.8.4-spark3.5-s_2.12`.
 Keep `--build` even if you already ran Part 1 or Part 2, because the older image does not contain GraphFrames.
 Jupyter opens at http://localhost:8889. Kafka starts too, but it is not used in this part.
 
 ### 2. Run the notebooks
 
-Open the `source_code` folder in Jupyter:
+Open the `source_code` folder in Jupyter and run the notebooks in this order:
 
 | # | Notebook | What it does | Time | What you should see |
 |---|---|---|---|---|
 | 1 | `08_build_graph.ipynb` | Builds the graph from our stations table and the MTA timetable, saves it in `part3_tables/` and draws it in `results/figures/subway_graph.png`. | about 1 min | 496 stops, 2,074 train edges and 613 transfer edges, and a figure that looks like the subway map |
+| 2 | `09_clean_graph.ipynb` | Cleans the graph, checks our three data quality rules with motif queries and saves the clean graph in `part3_tables/`. | about 1 min 30 | 424 stations and 1,713 edges, all in one connected component |
+| 3 | `10_analyze_graph.ipynb` | Finds the most central stations with PageRank and shortest paths, tests how stable the result is, and compares it with the ridership of Part 1 and the live alerts of Part 2. | about 5 min | Times Sq-42 St first, and 9 stations that are in both the 20 most central and the 20 busiest |
 
-Use **Kernel > Restart Kernel and Run All Cells**. Once the Docker image is built, the notebook runs without internet.
+For each notebook, use **Kernel > Restart Kernel and Run All Cells** and wait until every cell has finished.
+Then use **Kernel > Shut Down All Kernels** before you open the next one, because `10_analyze_graph.ipynb` gives 4 GB of memory to Spark.
+As in Part 1, Docker needs at least 6 GB of memory. Once the Docker image is built, the three notebooks run without internet.
 
 ### 3. Stop
 
@@ -284,6 +306,55 @@ We made three choices when we built the graph:
 * We keep one edge per line, so that two stops linked by three lines count as better connected than two stops linked by one line.
 * The graph is directed, because a few links only exist in one direction.
 
+### The graph after cleaning
+
+`09_clean_graph.ipynb` saves the clean graph in `part3_tables/clean_vertices` and `part3_tables/clean_edges`.
+Its vertices are the 424 station complexes that have a ridership in Part 1, so the results can be compared directly.
+
+| Step | What we did | Vertices | Edges |
+|---|---|---|---|
+| Raw graph | the graph saved by `08_build_graph.ipynb` | 496 | 2,687 |
+| S1 | removed the transfers from a stop to itself | 496 | 2,224 |
+| S2 | removed the train edges with less than 10 trains a day | 496 | 1,979 |
+| DQ1 | merged the stops of the same station complex | 445 | 1,833 |
+| DQ2 | gave the lines the same names as in Part 1 (6X becomes 6, for example) | 445 | 1,754 |
+| S3 | removed the Staten Island Railway, which is not connected to the subway | 424 | 1,713 |
+
+The two DQ steps repair the violations of our data quality rules, which we find with motif queries:
+
+| Rule | Motif query | Found | Repaired | Left |
+|---|---|---|---|---|
+| DQ1: two stops with the same `complex_id` are the same station | `(a); (b)` | 73 | 73 | 0 |
+| DQ2: a train edge uses a line that stops at both of its stations | `(a)-[e]->(b)` | 440 | 144 | 296 |
+| DQ3: a train link exists in both directions | `(a)-[e]->(b); !(b)-[]->(a)` | 18 | 6 | 12 |
+
+We keep the violations that are left because they are real trains. For DQ2 they are mostly night trains, which stop at more stations than during the day.
+For DQ3 they are links that the trains only use in one direction, for example at Aqueduct Racetrack.
+
+### Results
+
+* The five most central stations with PageRank are Times Sq-42 St, Broadway Junction, 14 St-Union Sq, Atlantic Av-Barclays Ctr and Lexington Av/59 St.
+* Only 9 of the 20 most central stations are also among the 20 busiest. For example, Broadway Junction is 2nd by PageRank but 178th by riders.
+* If we remove the 10 most central stations, only 49% of the stations stay connected in one network, against 96% when we remove the 10 busiest ones and 95% with 10 random ones (average of 5 draws).
+* The ranking is stable: when we change the settings of PageRank or the edges, 16 to 20 of the 20 stations stay the same.
+  With closeness (the average number of stops to the other stations) instead of PageRank, only 8 stay.
+* We call a station critical when it is both central and busy. 13 of our 20 critical stations (65%) had a live alert in Part 2, against 20% of all the stations.
+  For 12 of them, the alert says that the B, W or Z trains do not run because of Thanksgiving, so it comes from the holiday timetable and not from an accident.
+
+| File | What is in it |
+|---|---|
+| `results/graph_centrality.csv` | all the stations, with their degree, PageRank, closeness, riders and live alerts |
+| `results/critical_stations.csv` | the 20 most critical stations |
+| `results/graph_pagerank_sensitivity.csv` | the tests with other settings and other edges |
+| `results/graph_robustness.csv` | what is left of the network when we remove stations |
+| `results/graph_cleaning_report.csv` | the number of vertices and edges before and after each cleaning step |
+| `results/graph_quality_rules.csv` | the violations of our three rules |
+
+The figures are in `results/figures/`: `subway_graph.png`, `pagerank_vs_riders.png`, `graph_robustness.png` and `critical_stations_map.png`.
+
+If you ran Part 2 before on the same computer, `10_analyze_graph.ipynb` finds its windows in `data/stream` and adds one more column,
+`windows_with_live_alert`, to the first two files.
+
 ### The MTA timetable
 
 `timetable/gtfs_subway.zip` is the MTA version of 28 October 2026, valid from 1 November 2026 to 15 May 2027.
@@ -306,14 +377,16 @@ This timetable is more recent than our ridership data (July 2024 to June 2025), 
   - `06_stream_clean.ipynb`: Part 2, cleaning of the alerts with Structured Streaming.
   - `07_stream_analysis.ipynb`: Part 2, live alerts joined with the usual ridership, windows and watermark experiment.
   - `08_build_graph.ipynb`: Part 3, builds the graph of the subway from the stations and the MTA timetable.
+  - `09_clean_graph.ipynb`: Part 3, cleans the graph and checks our data quality rules with motif queries.
+  - `10_analyze_graph.ipynb`: Part 3, most central stations, sensitivity tests, and link with Part 1 and Part 2.
 - `Dockerfile` and `compose.yaml`: our Jupyter image with Spark, the Kafka connector and GraphFrames, and the Kafka services for Part 2.
 - `stream_sample/`: Part 2, the recorded sample of the MTA alerts feed (75 polls), used by the replay mode.
 - `part1_tables/`: small copies of the Part 1 tables `station_profile` and `stations`, used by Part 2 and Part 3.
 - `timetable/`: Part 3, the MTA subway timetable that gives the edges of the graph.
-- `part3_tables/`: Part 3, the vertices and the edges of the graph.
+- `part3_tables/`: Part 3, the vertices and the edges of the graph, before and after cleaning.
 - `documentation/`: our one-page project proposal (`NYC_Subway_Proposal_OnePage.pdf`) and `problems_log.md`,
   the data problems we found while exploring the data, with our idea for each fix.
-- `results/`: the result tables, and `figures/` with six figures (four from Part 1, `live_alert_stations.png` from Part 2 and `subway_graph.png` from Part 3).
+- `results/`: the result tables, and `figures/` with nine figures (four from Part 1, one from Part 2 and four from Part 3).
 - `report/`: the report of each part, and `weather_analysis/` with our notes on the weather results.
   `02_clean.ipynb` also writes the folder `Cleaning_Report/` here.
 - `TP's References/`: the course lab notebooks on Kafka and Spark Structured Streaming that we used as a reference for Part 2.
